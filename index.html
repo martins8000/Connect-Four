@@ -8,8 +8,8 @@
     <script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
     <style>
         body {
-            background-color: #ffffff;
-            color: #000000;
+            background-color: #1e1e1e;
+            color: #ffffff;
             font-family: sans-serif;
             display: flex;
             flex-direction: column;
@@ -28,7 +28,35 @@
     <p>Click inside the terminal below to interact and play!</p>
     
     <div id="terminal-container">
-        <script type="py" src="./Connect-Four_Game-Design_Programming-1_CSB_HTW.py" terminal worker></script>
+        <script type="py" terminal worker>
+            import re
+            from pyodide.http import open_url
+
+            code = open_url("./Connect-Four_Game-Design_Programming-1_CSB_HTW.py").read()
+            
+            lines = []
+            for line in code.splitlines():
+                if 'input(' in line:
+                    idx = line.find('input(')
+                    line = line[:idx] + '(await __terminal__.input(' + line[idx+6:]
+                    depth = 0
+                    for i in range(idx + 1, len(line)):
+                        if line[i] == '(':
+                            depth += 1
+                        elif line[i] == ')':
+                            depth -= 1
+                            if depth == 0:
+                                line = line[:i+1] + ')' + line[i+1:]
+                                break
+                lines.append(line)
+            code = "\n".join(lines)
+
+            for fn in ['main_menu', 'play_game', 'get_input']:
+                code = re.sub(rf'\bdef {fn}\b', f'async def {fn}', code)
+                code = re.sub(rf'(?<!async def )\b{fn}\(', f'await {fn}(', code)
+
+            exec("import asyncio\nasync def __run():\n" + "\n".join("    " + l for l in code.splitlines()) + "\nasyncio.ensure_future(__run())")
+        </script>
     </div>
 </body>
 </html>
