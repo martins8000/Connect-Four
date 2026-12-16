@@ -8,7 +8,7 @@
     <script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
     <style>
         body {
-            background-color: #6b1d1d;
+            background-color: #BFAE41;
             color: #ffffff;
             font-family: sans-serif;
             display: flex;
@@ -29,35 +29,70 @@
     
     <div id="terminal-container">
         <script type="py" terminal worker>
-            import re
+            import ast
+            import asyncio
             from pyodide.http import open_url
 
-            code = open_url("https://martins8000.github.io/Connect-Four/Connect-Four_Game-Design_Programming-1_CSB_HTW.py").read()
+            source = open_url("https://martins8000.github.io/Connect-Four/Connect-Four_Game-Design_Programming-1_CSB_HTW.py").read()
+            tree = ast.parse(source)
 
-            # Substitui apenas chamadas reais da função input( (ignorando def get_input() e get_input())
-            code = re.sub(r'(?<![a-zA-Z0-9_])input\(', '(await __terminal__.input(', code)
-            
-            lines = []
-            for line in code.splitlines():
-                if '(await __terminal__.input(' in line:
-                    idx = line.find('(await __terminal__.input(')
-                    depth = 0
-                    for i in range(idx, len(line)):
-                        if line[i] == '(':
-                            depth += 1
-                        elif line[i] == ')':
-                            depth -= 1
-                            if depth == 0:
-                                line = line[:i+1] + ')' + line[i+1:]
-                                break
-                lines.append(line)
-            code = "\n".join(lines)
+            async_funcs = set()
+            changed = True
+            while changed:
+                changed = False
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.FunctionDef) and node.name not in async_funcs:
+                        for sub in ast.walk(node):
+                            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name):
+                                if sub.func.id == "input" or sub.func.id in async_funcs:
+                                    async_funcs.add(node.name)
+                                    changed = True
+                                    break
 
-            for fn in ['main_menu', 'play_game', 'get_input']:
-                code = re.sub(rf'\bdef {fn}\b', f'async def {fn}', code)
-                code = re.sub(rf'(?<!async def )\b{fn}\(', f'await {fn}(', code)
+            class AsyncTransformer(ast.NodeTransformer):
+                def visit_FunctionDef(self, node):
+                    self.generic_visit(node)
+                    if node.name in async_funcs:
+                        new_node = ast.AsyncFunctionDef(
+                            name=node.name,
+                            args=node.args,
+                            body=node.body,
+                            decorator_list=node.decorator_list,
+                            returns=node.returns,
+                            type_comment=node.type_comment
+                        )
+                        return ast.copy_location(new_node, node)
+                    return node
 
-            exec("import asyncio\nasync def __run():\n" + "\n".join("    " + l for l in code.splitlines()) + "\nasyncio.ensure_future(__run())")
+                def visit_Call(self, node):
+                    self.generic_visit(node)
+                    if isinstance(node.func, ast.Name):
+                        if node.func.id == "input":
+                            node.func = ast.Attribute(
+                                value=ast.Name(id="__terminal__", ctx=ast.Load()),
+                                attr="input",
+                                ctx=ast.Load()
+                            )
+                            return ast.copy_location(ast.Await(value=node), node)
+                        elif node.func.id in async_funcs:
+                            return ast.copy_location(ast.Await(value=node), node)
+                    return node
+
+            tree = AsyncTransformer().visit(tree)
+            ast.fix_missing_locations(tree)
+
+            wrapper = ast.AsyncFunctionDef(
+                name="__main_entry__",
+                args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
+                body=tree.body,
+                decorator_list=[]
+            )
+            mod = ast.Module(body=[wrapper], type_ignores=[])
+            ast.fix_missing_locations(mod)
+
+            ns = {"__terminal__": __terminal__}
+            exec(compile(mod, "<connect_four>", "exec"), ns)
+            asyncio.ensure_future(ns["__main_entry__"]())
         </script>
     </div>
 </body>
