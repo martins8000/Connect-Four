@@ -8,7 +8,7 @@
     <script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
     <style>
         body {
-            background-color: #802020;
+            background-color: #6b1d1d;
             color: #ffffff;
             font-family: sans-serif;
             display: flex;
@@ -33,14 +33,16 @@
             from pyodide.http import open_url
 
             code = open_url("https://martins8000.github.io/Connect-Four/Connect-Four_Game-Design_Programming-1_CSB_HTW.py").read()
+
+            # Substitui apenas chamadas reais da função input( (ignorando def get_input() e get_input())
+            code = re.sub(r'(?<![a-zA-Z0-9_])input\(', '(await __terminal__.input(', code)
             
             lines = []
             for line in code.splitlines():
-                if 'input(' in line:
-                    idx = line.find('input(')
-                    line = line[:idx] + '(await __terminal__.input(' + line[idx+6:]
+                if '(await __terminal__.input(' in line:
+                    idx = line.find('(await __terminal__.input(')
                     depth = 0
-                    for i in range(idx + 1, len(line)):
+                    for i in range(idx, len(line)):
                         if line[i] == '(':
                             depth += 1
                         elif line[i] == ')':
