@@ -2,7 +2,7 @@
 #Cyber Security and Business - HTW Berlin
 #B1 - Programming (Winter 2026/27)
 #GAME DESIGN PROJECT
-#Student: Martins Braganca, Andre (s0606952)
+#Student: Martins Braganca, Andre
 #Game: CONNECT FOUR
 
 # =========================
